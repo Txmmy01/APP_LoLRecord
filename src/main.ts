@@ -58,7 +58,15 @@ function format(ms: number) {
 }
 async function refresh() {
   try {
-    state = await invoke<Status>("recording_status");
+    const previousState = state.state;
+    const nextState = await invoke<Status>("recording_status");
+    if (previousState === "recording" && nextState.state !== "recording" && startedAt !== 0) {
+      elapsed += Date.now() - startedAt;
+      startedAt = 0;
+      timer.textContent = format(elapsed);
+      endTicker();
+    }
+    state = nextState;
     render();
   } catch (error) {
     toast("Aufnahmestatus konnte nicht gelesen werden: " + String(error));
