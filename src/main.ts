@@ -26,7 +26,10 @@ app.innerHTML = `
 </div>`;
 const statusEl=$("status"), timer=$("timer"), startBtn=$("start") as HTMLButtonElement, pauseBtn=$("pause") as HTMLButtonElement, stopBtn=$("stop") as HTMLButtonElement;
 let state:Status={state:"idle",speed:1,output:null}, startedAt=0, elapsed=0, ticker:number|undefined;
-const defaultFolder = "C:\\\\Users\\\\Public\\\\Videos\\\\LoLRecord";
+const defaultFolder = "C:/Users/Public/Videos/LoLRecord";
+const folderInput=$("folder") as HTMLInputElement;
+folderInput.value=localStorage.getItem("lolrecord.folder")||defaultFolder;
+($("fps") as HTMLSelectElement).value=localStorage.getItem("lolrecord.fps")||"30";
 $("folder").setAttribute("placeholder",defaultFolder);
 const toast=(s:string)=>{const t=$("toast");t.textContent=s;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),3600)};
 function render(){const running=state.state==="recording",paused=state.state==="paused";statusEl.className="status-pill "+(running?"recording":paused?"paused":"");statusEl.querySelector("span")!.textContent=running?"Aufnahme läuft":paused?"Pausiert":state.state==="finalizing"?"Wird exportiert":"Bereit";startBtn.disabled=running||paused||state.state==="finalizing";pauseBtn.disabled=!(running||paused);pauseBtn.textContent=paused?"▶":"Ⅱ";stopBtn.disabled=!(running||paused);$("live-dot").classList.toggle("on",running);document.querySelectorAll<HTMLButtonElement>(".speed").forEach(b=>b.classList.toggle("active",Number(b.dataset.speed)===state.speed));$("speed-current").textContent=state.speed+"×";}
@@ -40,7 +43,9 @@ $("speeds").addEventListener("click",async e=>{const b=(e.target as HTMLElement)
 $("save-folder").onclick=()=>toast("Ausgabeordner wird beim nächsten Start verwendet.");
 $("open-settings").onclick=()=>toast("Einstellungen: Bildrate und Ausgabeordner sind direkt im Control Center verfügbar.");
 document.addEventListener("keydown",e=>{if(e.altKey&&e.key.toLowerCase()==="r"){e.preventDefault();if(state.state==="idle")startBtn.click();else if(state.state!=="finalizing")stopBtn.click()}if(e.altKey&&e.key.toLowerCase()==="p"&&!pauseBtn.disabled){e.preventDefault();pauseBtn.click()}});
-invoke<string>("check_ffmpeg").then(v=>$("ffmpeg-state").textContent=v).catch(e=>$("ffmpeg-state").textContent=String(e));\ninvoke<string[]>("list_video_devices").then(devices=>{const select=$("camera") as HTMLSelectElement;for(const name of devices){const option=document.createElement("option");option.value=name;option.textContent=name;select.append(option)}const saved=localStorage.getItem("lolrecord.camera");if(saved&&devices.includes(saved))select.value=saved;}).catch(()=>{});\n$("camera").addEventListener("change",()=>localStorage.setItem("lolrecord.camera",($("camera") as HTMLSelectElement).value));
+invoke<string>("check_ffmpeg").then(v=>$("ffmpeg-state").textContent=v).catch(e=>$("ffmpeg-state").textContent=String(e));
+invoke<string[]>("list_video_devices").then(devices=>{const select=$("camera") as HTMLSelectElement;for(const name of devices){const option=document.createElement("option");option.value=name;option.textContent=name;select.append(option)}const saved=localStorage.getItem("lolrecord.camera");if(saved&&devices.includes(saved))select.value=saved;}).catch(()=>{});
+$("camera").addEventListener("change",()=>localStorage.setItem("lolrecord.camera",($("camera") as HTMLSelectElement).value));
 refresh();
 listen<string>("global-hotkey", ({payload}) => {
   if (payload === "toggle") { if (state.state === "idle") startBtn.click(); else if (state.state !== "finalizing") stopBtn.click(); }
