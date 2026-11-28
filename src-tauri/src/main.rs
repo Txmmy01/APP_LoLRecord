@@ -2,6 +2,8 @@
 mod recorder;
 use recorder::{Recorder, RecorderStatus};
 use std::sync::Mutex;
+use tauri::Emitter;
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, ShortcutState};
 
 #[tauri::command]
 fn start_recording(output_dir: String, fps: u32, state: tauri::State<'_, Mutex<Recorder>>) -> Result<String, String> {
@@ -35,6 +37,17 @@ fn check_ffmpeg() -> Result<String, String> {
 }
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app, shortcut, event| {
+            if event.state == ShortcutState::Pressed {
+                if shortcut.matches(Modifiers::ALT, Code::KeyR) { let _ = app.emit("global-hotkey", "toggle"); }
+                if shortcut.matches(Modifiers::ALT, Code::KeyP) { let _ = app.emit("global-hotkey", "pause"); }
+            }
+        }).build())
+        .setup(|app| {
+            app.global_shortcut().register("Alt+R")?;
+            app.global_shortcut().register("Alt+P")?;
+            Ok(())
+        })
         .manage(Mutex::new(Recorder::default()))
         .invoke_handler(tauri::generate_handler![start_recording, pause_recording, resume_recording, set_recording_speed, stop_recording, recording_status, check_ffmpeg])
         .run(tauri::generate_context!())
