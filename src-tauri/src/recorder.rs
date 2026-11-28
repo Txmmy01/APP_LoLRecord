@@ -9,6 +9,7 @@ use std::{
 };
 
 const PROCESS_STOP_TIMEOUT: Duration = Duration::from_secs(8);
+const SEGMENT_START_TIMEOUT: Duration = Duration::from_secs(10);
 const EXPORT_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
 #[derive(Clone, Copy, PartialEq)]
@@ -179,6 +180,39 @@ impl Recorder {
                 return Err("FFmpeg-Eingabe konnte nicht geöffnet werden.".into());
             }
         };
+
+        // Do not publish Recording until FFmpeg has stayed alive and started
+        // writing media. This catches missing devices and immediate input/encoder
+        // failures that otherwise look like a successful process spawn.
+        let started = Instant::now();
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    drop(input);
+                    return Err(format!("FFmpeg wurde beim Start mit {status:?} beendet. Temporäre Datei: {}", path.display()));
+                }
+                Ok(None) => {
+                    let size = fs::metadata(&path).map(|metadata| metadata.len()).unwrap_or(0);
+                    if size >= 1024 {
+                        break;
+                    }
+                    if started.elapsed() >= SEGMENT_START_TIMEOUT {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        drop(input);
+                        return Err(format!("FFmpeg hat innerhalb von 10 Sekunden keine Videodaten geschrieben. Temporäre Datei: {}", path.display()));
+                    }
+                    thread::sleep(Duration::from_millis(100));
+                }
+                Err(error) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    drop(input);
+                    return Err(format!("FFmpeg-Startstatus konnte nicht geprüft werden: {error}. Temporäre Datei: {}", path.display()));
+                }
+            }
+        }
+
         self.active = Some(Active { child, input, path });
         Ok(())
     }
