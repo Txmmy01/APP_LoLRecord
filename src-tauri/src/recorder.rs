@@ -261,6 +261,20 @@ impl Recorder {
         if self.phase == Phase::Finalizing {
             return Err("Die Aufnahme wird bereits exportiert.".into());
         }
+        // If the very first segment failed, there is nothing valid to export.
+        // Release the recorder state so the user can start a fresh recording;
+        // the failed temporary file is deliberately left on disk for recovery.
+        if self.active.is_none() && self.segments.is_empty() {
+            let output = self.output.as_ref().map(|path| path.display().to_string());
+            self.output = None;
+            self.camera_device = None;
+            self.phase = Phase::Idle;
+            self.speed = 1;
+            return Err(match output {
+                Some(path) => format!("Keine gültigen Segmente zum Exportieren. Die temporären Aufnahmedaten bleiben im Ausgabeordner. Aufnahmeziel: {path}"),
+                None => "Keine gültigen Segmente zum Exportieren.".into(),
+            });
+        }
         if self.active.is_some() {
             if let Err(error) = self.close_segment() {
                 self.phase = Phase::Error;
