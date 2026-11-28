@@ -44,8 +44,8 @@ fn main() {
             }
         }).build())
         .setup(|app| {
-            app.global_shortcut().register("Alt+R")?;
-            app.global_shortcut().register("Alt+P")?;
+            let _ = app.global_shortcut().register("Alt+R");
+            let _ = app.global_shortcut().register("Alt+P");
             Ok(())
         })
         .manage(Mutex::new(Recorder::default()))
