@@ -1,0 +1,42 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod recorder;
+use recorder::{Recorder, RecorderStatus};
+use std::sync::Mutex;
+
+#[tauri::command]
+fn start_recording(output_dir: String, fps: u32, state: tauri::State<'_, Mutex<Recorder>>) -> Result<String, String> {
+    state.lock().map_err(|e| e.to_string())?.start(output_dir, fps)
+}
+#[tauri::command]
+fn pause_recording(state: tauri::State<'_, Mutex<Recorder>>) -> Result<(), String> {
+    state.lock().map_err(|e| e.to_string())?.pause()
+}
+#[tauri::command]
+fn resume_recording(state: tauri::State<'_, Mutex<Recorder>>) -> Result<(), String> {
+    state.lock().map_err(|e| e.to_string())?.resume()
+}
+#[tauri::command]
+fn set_recording_speed(speed: u32, state: tauri::State<'_, Mutex<Recorder>>) -> Result<(), String> {
+    state.lock().map_err(|e| e.to_string())?.set_speed(speed)
+}
+#[tauri::command]
+fn stop_recording(state: tauri::State<'_, Mutex<Recorder>>) -> Result<String, String> {
+    state.lock().map_err(|e| e.to_string())?.stop()
+}
+#[tauri::command]
+fn recording_status(state: tauri::State<'_, Mutex<Recorder>>) -> Result<RecorderStatus, String> {
+    Ok(state.lock().map_err(|e| e.to_string())?.status())
+}
+#[tauri::command]
+fn check_ffmpeg() -> Result<String, String> {
+    let output = std::process::Command::new("ffmpeg").arg("-version").output().map_err(|_| "FFmpeg wurde nicht gefunden. Bitte build.bat ausführen oder FFmpeg installieren.".to_string())?;
+    if !output.status.success() { return Err("FFmpeg konnte nicht gestartet werden.".into()); }
+    Ok(String::from_utf8_lossy(&output.stdout).lines().next().unwrap_or("FFmpeg verfügbar").to_string())
+}
+fn main() {
+    tauri::Builder::default()
+        .manage(Mutex::new(Recorder::default()))
+        .invoke_handler(tauri::generate_handler![start_recording, pause_recording, resume_recording, set_recording_speed, stop_recording, recording_status, check_ffmpeg])
+        .run(tauri::generate_context!())
+        .expect("Fehler beim Starten von LoLRecord");
+}
