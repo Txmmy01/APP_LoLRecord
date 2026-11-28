@@ -224,7 +224,7 @@ impl Recorder {
 
         // FFmpeg can return non-zero after its interactive quit command.
         // Validate the actual media before deciding whether the segment is usable.
-        let _write_result = active.input.write_all(b"q\\n");
+        let _write_result = active.input.write_all(b"q\n");
         drop(active.input);
         let status = match wait_for_child(&mut active.child, PROCESS_STOP_TIMEOUT) {
             Ok(status) => status,
