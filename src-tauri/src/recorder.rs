@@ -68,6 +68,23 @@ fn wait_for_child(child: &mut Child, timeout: Duration) -> Result<ExitStatus, St
     }
 }
 
+fn validate_media(path: &PathBuf) -> Result<(), String> {
+    let mut validator = Command::new("ffmpeg")
+        .args(["-hide_banner", "-loglevel", "error", "-xerror", "-i"])
+        .arg(path)
+        .args(["-f", "null", "-"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|error| format!("Videodatei konnte nicht validiert werden: {error}"))?;
+    let status = wait_for_child(&mut validator, EXPORT_TIMEOUT)?;
+    if !status.success() {
+        return Err(format!("FFmpeg-Decodierprüfung fehlgeschlagen ({status:?})"));
+    }
+    Ok(())
+}
+
 fn unique_output_path(folder: &PathBuf) -> PathBuf {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -171,29 +188,26 @@ impl Recorder {
             return Err("Es ist kein aktiver FFmpeg-Aufnahmeprozess vorhanden.".into());
         };
 
-        let write_result = active.input.write_all(b"q\n");
+        // FFmpeg can return non-zero after its interactive quit command.
+        // Validate the actual media before deciding whether the segment is usable.
+        let _write_result = active.input.write_all(b"q\\n");
         drop(active.input);
-        let status = wait_for_child(&mut active.child, PROCESS_STOP_TIMEOUT);
-        if let Err(error) = write_result {
-            self.phase = Phase::Error;
-            return Err(format!("FFmpeg konnte nicht regulär beendet werden: {error}"));
-        }
-        let status = match status {
+        let status = match wait_for_child(&mut active.child, PROCESS_STOP_TIMEOUT) {
             Ok(status) => status,
             Err(error) => {
                 self.phase = Phase::Error;
-                return Err(error);
+                return Err(format!("{error} Die temporäre Datei bleibt erhalten: {}", active.path.display()));
             }
         };
 
         let size = fs::metadata(&active.path).map(|metadata| metadata.len()).unwrap_or(0);
-        if !status.success() {
-            self.phase = Phase::Error;
-            return Err(format!("FFmpeg wurde mit Fehlercode beendet ({status:?}). Das unvollständige Segment bleibt zur Diagnose erhalten."));
-        }
         if size < 1024 {
             self.phase = Phase::Error;
-            return Err("FFmpeg hat keine ausreichend große Videosequenz erzeugt. Die temporäre Datei bleibt erhalten.".into());
+            return Err(format!("FFmpeg hat keine ausreichend große Videosequenz erzeugt. Die temporäre Datei bleibt erhalten: {}", active.path.display()));
+        }
+        if let Err(error) = validate_media(&active.path) {
+            self.phase = Phase::Error;
+            return Err(format!("Aufnahmesegment ist nicht vollständig decodierbar ({status:?}): {error}. Datei bleibt erhalten: {}", active.path.display()));
         }
 
         self.segments.push(Segment { path: active.path, speed: self.speed });
