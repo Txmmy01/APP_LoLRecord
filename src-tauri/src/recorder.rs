@@ -304,14 +304,46 @@ impl Recorder {
             .spawn()
             .map_err(|e| format!("MP4-Export konnte nicht gestartet werden: {e}"))?;
 
-        let status = wait_for_child(&mut child, EXPORT_TIMEOUT)
-            .map_err(|e| format!("MP4-Export fehlgeschlagen: {e}"))?;
+        let status = match wait_for_child(&mut child, EXPORT_TIMEOUT) {
+            Ok(status) => status,
+            Err(error) => {
+                let _ = fs::remove_file(&output);
+                return Err(format!("MP4-Export fehlgeschlagen: {error}. Die temporären Segmente bleiben erhalten."));
+            }
+        };
         if !status.success() {
+            let _ = fs::remove_file(&output);
             return Err(format!("FFmpeg konnte die MP4-Datei nicht finalisieren ({status:?}). Die temporären Segmente bleiben erhalten."));
         }
         let size = fs::metadata(&output).map(|metadata| metadata.len()).unwrap_or(0);
         if size < 1024 {
+            let _ = fs::remove_file(&output);
             return Err("Die erzeugte MP4-Datei ist leer oder unvollständig. Temporäre Segmente bleiben erhalten.".into());
+        }
+
+        // Decode the completed file before discarding the source segments.
+        let mut validator = Command::new("ffmpeg")
+            .args(["-hide_banner", "-loglevel", "error", "-xerror", "-i"])
+            .arg(&output)
+            .args(["-f", "null", "-"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|error| {
+                let _ = fs::remove_file(&output);
+                format!("MP4-Validierung konnte nicht gestartet werden: {error}")
+            })?;
+        let validation = match wait_for_child(&mut validator, EXPORT_TIMEOUT) {
+            Ok(status) => status,
+            Err(error) => {
+                let _ = fs::remove_file(&output);
+                return Err(format!("MP4-Validierung fehlgeschlagen: {error}. Die temporären Segmente bleiben erhalten."));
+            }
+        };
+        if !validation.success() {
+            let _ = fs::remove_file(&output);
+            return Err(format!("Die erzeugte MP4-Datei besteht die vollständige FFmpeg-Decodierprüfung nicht ({validation:?}). Die temporären Segmente bleiben erhalten."));
         }
 
         Ok(output.to_string_lossy().to_string())
