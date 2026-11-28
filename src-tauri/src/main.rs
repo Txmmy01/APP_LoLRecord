@@ -6,8 +6,8 @@ use tauri::Emitter;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, ShortcutState};
 
 #[tauri::command]
-fn start_recording(output_dir: String, fps: u32, state: tauri::State<'_, Mutex<Recorder>>) -> Result<String, String> {
-    state.lock().map_err(|e| e.to_string())?.start(output_dir, fps)
+fn start_recording(output_dir: String, fps: u32, camera_device: Option<String>, state: tauri::State<'_, Mutex<Recorder>>) -> Result<String, String> {
+    state.lock().map_err(|e| e.to_string())?.start(output_dir, fps, camera_device)
 }
 #[tauri::command]
 fn pause_recording(state: tauri::State<'_, Mutex<Recorder>>) -> Result<(), String> {
@@ -49,7 +49,7 @@ fn main() {
             Ok(())
         })
         .manage(Mutex::new(Recorder::default()))
-        .invoke_handler(tauri::generate_handler![start_recording, pause_recording, resume_recording, set_recording_speed, stop_recording, recording_status, check_ffmpeg])
+        .invoke_handler(tauri::generate_handler![start_recording, pause_recording, resume_recording, set_recording_speed, stop_recording, recording_status, check_ffmpeg, list_video_devices])
         .run(tauri::generate_context!())
         .expect("Fehler beim Starten von LoLRecord");
 }
