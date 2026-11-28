@@ -2,9 +2,9 @@ import { invoke } from "@tauri-apps/api/core";
 import "./style.css";
 import { listen } from "@tauri-apps/api/event";
 
-type Status = { state: "idle"|"recording"|"paused"|"finalizing"; speed:number; output:string|null };
-const $ = <T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
-const app=$("app");
+type Status = { state: "idle" | "recording" | "paused" | "finalizing" | "error"; speed: number; output: string | null };
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const app = $("app");
 app.innerHTML = `
 <div class="shell">
   <aside class="sidebar"><div class="brand"><div class="brand-icon"><img src="/lolrecord.ico" alt=""></div><div><b>LoLRecord</b><small>CAPTURE STUDIO</small></div></div>
@@ -24,30 +24,158 @@ app.innerHTML = `
   </main>
   <div class="toast" id="toast"></div>
 </div>`;
-const statusEl=$("status"), timer=$("timer"), startBtn=$("start") as HTMLButtonElement, pauseBtn=$("pause") as HTMLButtonElement, stopBtn=$("stop") as HTMLButtonElement;
-let state:Status={state:"idle",speed:1,output:null}, startedAt=0, elapsed=0, ticker:number|undefined;
+const statusEl = $("status"), timer = $("timer"), startBtn = $("start") as HTMLButtonElement, pauseBtn = $("pause") as HTMLButtonElement, stopBtn = $("stop") as HTMLButtonElement;
+let state: Status = { state: "idle", speed: 1, output: null }, startedAt = 0, elapsed = 0, ticker: number | undefined, commandPending = false;
 const defaultFolder = "C:/Users/Public/Videos/LoLRecord";
-const folderInput=$("folder") as HTMLInputElement;
-folderInput.value=localStorage.getItem("lolrecord.folder")||defaultFolder;
-($("fps") as HTMLSelectElement).value=localStorage.getItem("lolrecord.fps")||"30";
-$("folder").setAttribute("placeholder",defaultFolder);
-const toast=(s:string)=>{const t=$("toast");t.textContent=s;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),3600)};
-function render(){const running=state.state==="recording",paused=state.state==="paused";statusEl.className="status-pill "+(running?"recording":paused?"paused":"");statusEl.querySelector("span")!.textContent=running?"Aufnahme läuft":paused?"Pausiert":state.state==="finalizing"?"Wird exportiert":"Bereit";startBtn.disabled=running||paused||state.state==="finalizing";pauseBtn.disabled=!(running||paused);pauseBtn.textContent=paused?"▶":"Ⅱ";stopBtn.disabled=!(running||paused);$("live-dot").classList.toggle("on",running);document.querySelectorAll<HTMLButtonElement>(".speed").forEach(b=>b.classList.toggle("active",Number(b.dataset.speed)===state.speed));$("speed-current").textContent=state.speed+"×";}
-function tick(){if(state.state==="recording"){timer.textContent=format(elapsed+(Date.now()-startedAt));}}
-function format(ms:number){const s=Math.floor(ms/1000);return [Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(n=>String(n).padStart(2,"0")).join(":")}
-async function refresh(){try{state=await invoke<Status>("recording_status");render()}catch{}}
-startBtn.onclick=async()=>{try{const folder=($("folder") as HTMLInputElement).value.trim()||defaultFolder;localStorage.setItem("lolrecord.folder",folder);localStorage.setItem("lolrecord.fps",($("fps") as HTMLSelectElement).value);state.output=await invoke<string>("start_recording",{outputDir:folder,fps:Number(($("fps") as HTMLSelectElement).value),cameraDevice:($("camera") as HTMLSelectElement).value||null});state.state="recording";state.speed=1;startedAt=Date.now();elapsed=0;ticker=window.setInterval(tick,250);render();toast("Aufnahme gestartet.")}catch(e){toast(String(e))}};
-pauseBtn.onclick=async()=>{try{if(state.state==="recording"){await invoke("pause_recording");elapsed+=Date.now()-startedAt;startedAt=0;state.state="paused";}else{await invoke("resume_recording");startedAt=Date.now();state.state="recording";}render()}catch(e){toast(String(e))}};
-stopBtn.onclick=async()=>{try{const finalElapsed=elapsed+(state.state==="recording"?Date.now()-startedAt:0);state.state="finalizing";render();if(ticker)clearInterval(ticker);const path=await invoke<string>("stop_recording");state.state="idle";timer.textContent=format(finalElapsed);startedAt=0;elapsed=0;render();toast("MP4 gespeichert: "+path)}catch(e){state.state="idle";startedAt=0;elapsed=0;render();toast(String(e))}};
-$("speeds").addEventListener("click",async e=>{const b=(e.target as HTMLElement).closest<HTMLButtonElement>("button[data-speed]");if(!b)return;const speed=Number(b.dataset.speed);try{await invoke("set_recording_speed",{speed});state.speed=speed;render()}catch(err){toast(String(err))}});
-$("save-folder").onclick=()=>{localStorage.setItem("lolrecord.folder",($("folder") as HTMLInputElement).value.trim()||defaultFolder);toast("Ausgabeordner gespeichert.");};
-$("open-settings").onclick=()=>document.querySelector(".control-panel")?.scrollIntoView({behavior:"smooth",block:"center"});
-document.addEventListener("keydown",e=>{if(e.altKey&&e.key.toLowerCase()==="r"){e.preventDefault();if(state.state==="idle")startBtn.click();else if(state.state!=="finalizing")stopBtn.click()}if(e.altKey&&e.key.toLowerCase()==="p"&&!pauseBtn.disabled){e.preventDefault();pauseBtn.click()}});
-invoke<string>("check_ffmpeg").then(v=>$("ffmpeg-state").textContent=v).catch(e=>$("ffmpeg-state").textContent=String(e));
-invoke<string[]>("list_video_devices").then(devices=>{const select=$("camera") as HTMLSelectElement;for(const name of devices){const option=document.createElement("option");option.value=name;option.textContent=name;select.append(option)}const saved=localStorage.getItem("lolrecord.camera");if(saved&&devices.includes(saved))select.value=saved;}).catch(()=>{});
-$("camera").addEventListener("change",()=>localStorage.setItem("lolrecord.camera",($("camera") as HTMLSelectElement).value));
+const folderInput = $("folder") as HTMLInputElement;
+folderInput.value = localStorage.getItem("lolrecord.folder") || defaultFolder;
+($("fps") as HTMLSelectElement).value = localStorage.getItem("lolrecord.fps") || "30";
+$("folder").setAttribute("placeholder", defaultFolder);
+const toast = (message: string) => { const element = $("toast"); element.textContent = message; element.classList.add("show"); setTimeout(() => element.classList.remove("show"), 3600); };
+
+function render() {
+  const running = state.state === "recording", paused = state.state === "paused", failed = state.state === "error";
+  statusEl.className = "status-pill " + (running ? "recording" : paused ? "paused" : failed ? "error" : "");
+  statusEl.querySelector("span")!.textContent = running ? "Aufnahme läuft" : paused ? "Pausiert" : state.state === "finalizing" ? "Wird exportiert" : failed ? "Fehler – Wiederherstellung möglich" : "Bereit";
+  startBtn.disabled = commandPending || running || paused || state.state === "finalizing" || failed;
+  pauseBtn.disabled = commandPending || !(running || paused);
+  stopBtn.disabled = commandPending || !(running || paused || failed);
+  pauseBtn.textContent = paused ? "▶" : "Ⅱ";
+  $("live-dot").classList.toggle("on", running);
+  document.querySelectorAll<HTMLButtonElement>(".speed").forEach(button => {
+    button.classList.toggle("active", Number(button.dataset.speed) === state.speed);
+    button.disabled = commandPending || state.state === "finalizing" || failed;
+  });
+  $("speed-current").textContent = state.speed + "×";
+}
+
+function tick() {
+  if (state.state === "recording") timer.textContent = format(elapsed + (Date.now() - startedAt));
+}
+function format(ms: number) {
+  const seconds = Math.floor(ms / 1000);
+  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map(value => String(value).padStart(2, "0")).join(":");
+}
+async function refresh() {
+  try {
+    state = await invoke<Status>("recording_status");
+    render();
+  } catch (error) {
+    toast("Aufnahmestatus konnte nicht gelesen werden: " + String(error));
+  }
+}
+function beginTicker() {
+  if (ticker !== undefined) window.clearInterval(ticker);
+  ticker = window.setInterval(tick, 250);
+}
+function endTicker() {
+  if (ticker !== undefined) window.clearInterval(ticker);
+  ticker = undefined;
+}
+
+startBtn.onclick = async () => {
+  if (commandPending) return;
+  commandPending = true; render();
+  try {
+    const folder = folderInput.value.trim() || defaultFolder;
+    localStorage.setItem("lolrecord.folder", folder);
+    localStorage.setItem("lolrecord.fps", ($("fps") as HTMLSelectElement).value);
+    const output = await invoke<string>("start_recording", {
+      outputDir: folder,
+      fps: Number(($("fps") as HTMLSelectElement).value),
+      cameraDevice: ($("camera") as HTMLSelectElement).value || null
+    });
+    state = { state: "recording", speed: 1, output };
+    startedAt = Date.now(); elapsed = 0; timer.textContent = "00:00:00"; beginTicker();
+    toast("Aufnahme gestartet.");
+  } catch (error) {
+    await refresh();
+    toast(String(error));
+  } finally {
+    commandPending = false; render();
+  }
+};
+
+pauseBtn.onclick = async () => {
+  if (commandPending || !(state.state === "recording" || state.state === "paused")) return;
+  commandPending = true; render();
+  try {
+    if (state.state === "recording") {
+      await invoke("pause_recording");
+      elapsed += Date.now() - startedAt; startedAt = 0;
+      state.state = "paused"; timer.textContent = format(elapsed);
+    } else {
+      await invoke("resume_recording");
+      startedAt = Date.now(); state.state = "recording"; beginTicker();
+    }
+  } catch (error) {
+    if (state.state === "recording") { endTicker(); elapsed += Date.now() - startedAt; startedAt = 0; }
+    await refresh();
+    toast(String(error));
+  } finally {
+    commandPending = false; render();
+  }
+};
+
+stopBtn.onclick = async () => {
+  if (commandPending || !(state.state === "recording" || state.state === "paused" || state.state === "error")) return;
+  commandPending = true;
+  const finalElapsed = elapsed + (state.state === "recording" ? Date.now() - startedAt : 0);
+  state.state = "finalizing"; render();
+  endTicker();
+  try {
+    const path = await invoke<string>("stop_recording");
+    state = { state: "idle", speed: 1, output: null };
+    timer.textContent = format(finalElapsed); startedAt = 0; elapsed = 0;
+    toast("MP4 gespeichert: " + path);
+  } catch (error) {
+    startedAt = 0; elapsed = finalElapsed; timer.textContent = format(elapsed);
+    await refresh();
+    toast(String(error) + " – Temporäre Aufnahmedaten wurden, soweit möglich, beibehalten.");
+  } finally {
+    commandPending = false; render();
+  }
+};
+
+$("speeds").addEventListener("click", async event => {
+  const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-speed]");
+  if (!button || commandPending) return;
+  const speed = Number(button.dataset.speed);
+  commandPending = true; render();
+  try {
+    await invoke("set_recording_speed", { speed });
+    state.speed = speed;
+  } catch (error) {
+    await refresh();
+    toast(String(error));
+  } finally {
+    commandPending = false; render();
+  }
+});
+
+$("save-folder").onclick = () => {
+  localStorage.setItem("lolrecord.folder", folderInput.value.trim() || defaultFolder);
+  toast("Ausgabeordner gespeichert.");
+};
+$("open-settings").onclick = () => document.querySelector(".control-panel")?.scrollIntoView({ behavior: "smooth", block: "center" });
+
+invoke<string>("check_ffmpeg").then(value => $("ffmpeg-state").textContent = value).catch(error => $("ffmpeg-state").textContent = String(error));
+invoke<string[]>("list_video_devices").then(devices => {
+  const select = $("camera") as HTMLSelectElement;
+  for (const name of devices) {
+    const option = document.createElement("option"); option.value = name; option.textContent = name; select.append(option);
+  }
+  const saved = localStorage.getItem("lolrecord.camera");
+  if (saved && devices.includes(saved)) select.value = saved;
+}).catch(() => {});
+$("camera").addEventListener("change", () => localStorage.setItem("lolrecord.camera", ($("camera") as HTMLSelectElement).value));
+
 refresh();
-listen<string>("global-hotkey", ({payload}) => {
-  if (payload === "toggle") { if (state.state === "idle") startBtn.click(); else if (state.state !== "finalizing") stopBtn.click(); }
+listen<string>("global-hotkey", ({ payload }) => {
+  if (commandPending) return;
+  if (payload === "toggle") {
+    if (state.state === "idle") startBtn.click();
+    else if (state.state !== "finalizing") stopBtn.click();
+  }
   if (payload === "pause" && !pauseBtn.disabled) pauseBtn.click();
-}).catch(err => console.error("Hotkeys konnten nicht registriert werden:", err));
+}).catch(error => console.error("Hotkeys konnten nicht registriert werden:", error));
