@@ -7,21 +7,21 @@ struct Segment { path: PathBuf, speed: u32 }
 struct Active { child: Child, input: ChildStdin, path: PathBuf }
 #[derive(Serialize)]
 pub struct RecorderStatus { pub state: String, pub speed: u32, pub output: Option<String> }
-pub struct Recorder { phase: Phase, speed: u32, fps: u32, output: Option<PathBuf>, segments: Vec<Segment>, active: Option<Active> }
-impl Default for Recorder { fn default() -> Self { Self { phase: Phase::Idle, speed: 1, fps: 30, output: None, segments: vec![], active: None } } }
+pub struct Recorder { phase: Phase, speed: u32, fps: u32, camera_device: Option<String>, output: Option<PathBuf>, segments: Vec<Segment>, active: Option<Active> }
+impl Default for Recorder { fn default() -> Self { Self { phase: Phase::Idle, speed: 1, fps: 30, camera_device: None, output: None, segments: vec![], active: None } } }
 
 impl Recorder {
     pub fn status(&self) -> RecorderStatus {
         RecorderStatus { state: match self.phase { Phase::Idle=>"idle", Phase::Recording=>"recording", Phase::Paused=>"paused", Phase::Finalizing=>"finalizing" }.into(), speed:self.speed, output:self.output.as_ref().map(|p|p.to_string_lossy().to_string()) }
     }
-    pub fn start(&mut self, dir: String, fps: u32) -> Result<String,String> {
+    pub fn start(&mut self, dir: String, fps: u32, camera_device: Option<String>) -> Result<String,String> {
         if self.phase != Phase::Idle { return Err("Es läuft bereits eine Aufnahme.".into()); }
         if ![15,24,30,60].contains(&fps) { return Err("Ungültige Bildrate.".into()); }
         let folder=PathBuf::from(dir);
         fs::create_dir_all(&folder).map_err(|e|format!("Ausgabeordner kann nicht erstellt werden: {e}"))?;
         let stamp=SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
         let output=folder.join(format!("LoLRecord_{stamp}.mp4"));
-        self.output=Some(output); self.segments.clear(); self.speed=1; self.fps=fps;
+        self.output=Some(output); self.segments.clear(); self.speed=1; self.fps=fps; self.camera_device=camera_device.filter(|s| !s.trim().is_empty());
         self.spawn_segment()?; self.phase=Phase::Recording;
         Ok(self.output.as_ref().unwrap().to_string_lossy().to_string())
     }
@@ -29,8 +29,14 @@ impl Recorder {
         let base=self.output.as_ref().ok_or("Kein Aufnahmeziel gesetzt")?;
         let stem=base.file_stem().unwrap_or_default().to_string_lossy();
         let path=base.with_file_name(format!("{stem}_part_{:03}.mkv",self.segments.len()+1));
-        let mut child=Command::new("ffmpeg")
-            .args(["-hide_banner","-loglevel","error","-y","-f","gdigrab","-framerate",&self.fps.to_string(),"-draw_mouse","1","-i","desktop","-an","-c:v","libx264","-preset","ultrafast","-pix_fmt","yuv420p","-f","matroska"])
+        let fps = self.fps.to_string();
+        let mut command=Command::new("ffmpeg");
+        command.args(["-hide_banner","-loglevel","error","-y","-f","gdigrab","-framerate",&fps,"-draw_mouse","1","-i","desktop"]);
+        if let Some(camera) = &self.camera_device {
+            command.args(["-f","dshow","-framerate",&fps,"-i"]).arg(format!("video={camera}"));
+            command.args(["-filter_complex","[1:v]scale=320:-1[cam];[0:v][cam]overlay=W-w-24:H-h-24"]);
+        }
+        let mut child=command.args(["-an","-c:v","libx264","-preset","ultrafast","-pix_fmt","yuv420p","-f","matroska"])
             .arg(&path).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()
             .map_err(|e|format!("FFmpeg konnte nicht gestartet werden: {e}. Ist FFmpeg installiert?"))?;
         let input=child.stdin.take().ok_or("FFmpeg-Eingabe konnte nicht geöffnet werden")?;
