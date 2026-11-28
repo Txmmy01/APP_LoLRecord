@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import "./style.css";
+import { listen } from "@tauri-apps/api/event";
 
 type Status = { state: "idle"|"recording"|"paused"|"finalizing"; speed:number; output:string|null };
 const $ = <T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
@@ -41,3 +42,7 @@ $("open-settings").onclick=()=>toast("Einstellungen: Bildrate und Ausgabeordner 
 document.addEventListener("keydown",e=>{if(e.altKey&&e.key.toLowerCase()==="r"){e.preventDefault();if(state.state==="idle")startBtn.click();else if(state.state!=="finalizing")stopBtn.click()}if(e.altKey&&e.key.toLowerCase()==="p"&&!pauseBtn.disabled){e.preventDefault();pauseBtn.click()}});
 invoke<string>("check_ffmpeg").then(v=>$("ffmpeg-state").textContent=v).catch(e=>$("ffmpeg-state").textContent=String(e));
 refresh();
+listen<string>("global-hotkey", ({payload}) => {
+  if (payload === "toggle") { if (state.state === "idle") startBtn.click(); else if (state.state !== "finalizing") stopBtn.click(); }
+  if (payload === "pause" && !pauseBtn.disabled) pauseBtn.click();
+}).catch(err => console.error("Hotkeys konnten nicht registriert werden:", err));
