@@ -30,6 +30,27 @@ fn recording_status(state: tauri::State<'_, Mutex<Recorder>>) -> Result<Recorder
     Ok(state.lock().map_err(|e| e.to_string())?.status())
 }
 #[tauri::command]
+fn list_video_devices() -> Result<Vec<String>, String> {
+    let output = std::process::Command::new("ffmpeg")
+        .args(["-list_devices", "true", "-f", "dshow", "-i", "dummy"])
+        .output()
+        .map_err(|e| format!("FFmpeg konnte nicht gestartet werden: {e}"))?;
+    // DirectShow lists devices on stderr and returns a non-zero status for the dummy input.
+    let text = String::from_utf8_lossy(&output.stderr);
+    let mut devices = Vec::new();
+    for line in text.lines().filter(|line| line.contains("(video)")) {
+        if let Some(start) = line.find('"') {
+            if let Some(end) = line[start + 1..].find('"') {
+                let name = line[start + 1..start + 1 + end].trim().to_string();
+                if !name.is_empty() && !devices.contains(&name) {
+                    devices.push(name);
+                }
+            }
+        }
+    }
+    Ok(devices)
+}
+#[tauri::command]
 fn check_ffmpeg() -> Result<String, String> {
     let output = std::process::Command::new("ffmpeg").arg("-version").output().map_err(|_| "FFmpeg wurde nicht gefunden. Bitte build.bat ausführen oder FFmpeg installieren.".to_string())?;
     if !output.status.success() { return Err("FFmpeg konnte nicht gestartet werden.".into()); }
