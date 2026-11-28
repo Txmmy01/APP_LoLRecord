@@ -25,7 +25,7 @@ app.innerHTML = `
   <div class="toast" id="toast"></div>
 </div>`;
 const statusEl = $("status"), timer = $("timer"), startBtn = $("start") as HTMLButtonElement, pauseBtn = $("pause") as HTMLButtonElement, stopBtn = $("stop") as HTMLButtonElement;
-let state: Status = { state: "idle", speed: 1, output: null }, startedAt = 0, elapsed = 0, ticker: number | undefined, commandPending = false;
+let state: Status = { state: "idle", speed: 1, output: null }, startedAt = 0, elapsed = 0, ticker: number | undefined, commandPending = false, statusPending = false, lastStatusPoll = 0;
 const defaultFolder = "C:/Users/Public/Videos/LoLRecord";
 const folderInput = $("folder") as HTMLInputElement;
 folderInput.value = localStorage.getItem("lolrecord.folder") || defaultFolder;
@@ -50,13 +50,22 @@ function render() {
 }
 
 function tick() {
-  if (state.state === "recording") timer.textContent = format(elapsed + (Date.now() - startedAt));
+  if (state.state === "recording") {
+    const now = Date.now();
+    timer.textContent = format(elapsed + (now - startedAt));
+    if (!commandPending && now - lastStatusPoll >= 1000) {
+      lastStatusPoll = now;
+      void refresh();
+    }
+  }
 }
 function format(ms: number) {
   const seconds = Math.floor(ms / 1000);
   return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map(value => String(value).padStart(2, "0")).join(":");
 }
 async function refresh() {
+  if (statusPending) return;
+  statusPending = true;
   try {
     const previousState = state.state;
     const nextState = await invoke<Status>("recording_status");
@@ -65,11 +74,14 @@ async function refresh() {
       startedAt = 0;
       timer.textContent = format(elapsed);
       endTicker();
+      if (nextState.state === "error") toast("FFmpeg wurde unerwartet beendet. Die Aufnahme kann möglicherweise noch teilweise gerettet werden.");
     }
     state = nextState;
     render();
   } catch (error) {
     toast("Aufnahmestatus konnte nicht gelesen werden: " + String(error));
+  } finally {
+    statusPending = false;
   }
 }
 function beginTicker() {
@@ -94,7 +106,7 @@ startBtn.onclick = async () => {
       cameraDevice: ($("camera") as HTMLSelectElement).value || null
     });
     state = { state: "recording", speed: 1, output };
-    startedAt = Date.now(); elapsed = 0; timer.textContent = "00:00:00"; beginTicker();
+    startedAt = Date.now(); elapsed = 0; lastStatusPoll = startedAt; timer.textContent = "00:00:00"; beginTicker();
     toast("Aufnahme gestartet.");
   } catch (error) {
     await refresh();
@@ -114,7 +126,7 @@ pauseBtn.onclick = async () => {
       state.state = "paused"; timer.textContent = format(elapsed);
     } else {
       await invoke("resume_recording");
-      startedAt = Date.now(); state.state = "recording"; beginTicker();
+      startedAt = Date.now(); lastStatusPoll = startedAt; state.state = "recording"; beginTicker();
     }
   } catch (error) {
     if (state.state === "recording") { endTicker(); elapsed += Date.now() - startedAt; startedAt = 0; }

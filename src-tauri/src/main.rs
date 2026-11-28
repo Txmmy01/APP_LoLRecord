@@ -27,7 +27,8 @@ fn stop_recording(state: tauri::State<'_, Mutex<Recorder>>) -> Result<String, St
 }
 #[tauri::command]
 fn recording_status(state: tauri::State<'_, Mutex<Recorder>>) -> Result<RecorderStatus, String> {
-    Ok(state.lock().map_err(|e| e.to_string())?.status())
+    let mut recorder = state.lock().map_err(|e| e.to_string())?;
+    Ok(recorder.status())
 }
 #[tauri::command]
 fn list_video_devices() -> Result<Vec<String>, String> {

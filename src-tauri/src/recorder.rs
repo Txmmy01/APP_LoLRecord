@@ -102,7 +102,16 @@ fn unique_output_path(folder: &PathBuf) -> PathBuf {
 }
 
 impl Recorder {
-    pub fn status(&self) -> RecorderStatus {
+    pub fn status(&mut self) -> RecorderStatus {
+        if self.phase == Phase::Recording {
+            let process_failed = match self.active.as_mut() {
+                Some(active) => !matches!(active.child.try_wait(), Ok(None)),
+                None => true,
+            };
+            if process_failed {
+                self.phase = Phase::Error;
+            }
+        }
         RecorderStatus {
             state: match self.phase {
                 Phase::Idle => "idle",
