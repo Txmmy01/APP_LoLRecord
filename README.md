@@ -12,7 +12,7 @@ LoLRecord ist ein Windows-Desktop-Recorder auf Basis von Tauri 2, Rust und FFmpe
 - Globale Hotkeys: Alt+R (Start/Stop), Alt+P (Pause/Fortsetzen).
 - Bildrate 15 / 24 / 30 / 60 FPS.
 - Ausgabeordner und Bildrate werden lokal gespeichert.
-- Moderne deutsche Desktop-Oberfläche; Aufnahmen werden lokal verarbeitet.
+- Moderne deutsche Desktop-Oberfläche mit dem bereitgestellten Mikrofon-Icon als App-Symbol und Favicon; Aufnahmen werden lokal verarbeitet.
 
 ## Noch nicht enthalten
 
@@ -41,7 +41,7 @@ npx tauri dev
 
 ## Windows-Build
 
-Doppelklick auf `build.bat`. Das Skript installiert die npm-Abhängigkeiten, prüft/versucht FFmpeg via winget bereitzustellen und erzeugt die Tauri-App samt NSIS- und MSI-Installer. Die erzeugten Pakete werden nach `release\` kopiert.
+Doppelklick auf `build.bat`. Das Skript installiert die npm-Abhängigkeiten, bietet optional FFmpeg via winget an und erzeugt die Tauri-App samt NSIS- und MSI-Installer. Die erzeugten Pakete werden nach `release\` kopiert und zusätzlich als `LoLRecord-Windows.zip` gepackt. FFmpeg wird zur Laufzeit für Aufnahmen benötigt.
 
 Alternativ:
 
@@ -66,10 +66,12 @@ Die Webcam wird über FFmpeg DirectShow angesprochen. Falls eine Kamera nicht in
 - `src-tauri/src/main.rs`: Tauri-Kommandos und globale Hotkeys
 - `src-tauri/src/recorder.rs`: Aufnahmezustand, FFmpeg-Segmente und MP4-Finalisierung
 - `build.bat`: Windows-Build und Installer-Kopie
-- `.github/workflows/windows-build.yml`: Windows-CI
+- `.github/workflows/windows-build.yml`: Windows-CI-Build mit Installer-Artefakten
+- `.github/workflows/frontend-ci.yml`: TypeScript-/Vite-Produktionsbuild bei Pushes und Pull Requests
+- `.github/workflows/windows-release.yml`: Windows-ZIP und GitHub-Release bei `v*`-Tags oder manuellem Start
 
 ## Hinweise
 
 Die erste Aufnahme benötigt einen funktionierenden FFmpeg-Build mit `gdigrab`, `dshow` und dem Encoder `libx264`. Bei Konflikten mit Alt+R/Alt+P kann die Registrierung durch eine andere Anwendung scheitern. Die App bleibt in diesem Fall bedienbar über die Oberfläche.
 
-Es liegt noch kein auf einem Windows-Rechner verifizierter Release-Installer vor. CI baut die Windows-Pakete bei Pushes auf dem Entwicklungsbranch.
+Ein erfolgreicher Frontend-CI-Lauf bestätigt den TypeScript-/Vite-Build. Der Windows-Installer muss zusätzlich durch den Windows-CI-Lauf und einen Hardware-Aufnahmetest verifiziert werden. CI-Artefakte werden in den GitHub-Actions-Läufen bereitgestellt.
