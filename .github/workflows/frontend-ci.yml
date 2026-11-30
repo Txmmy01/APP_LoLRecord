@@ -1,0 +1,20 @@
+name: Frontend checks
+
+on:
+  push:
+    branches: [main, develop/tauri-foundation]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install
+      - name: TypeScript and Vite production build
+        run: npm run build

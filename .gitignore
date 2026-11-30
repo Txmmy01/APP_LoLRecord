@@ -1,0 +1,9 @@
+node_modules/
+dist/
+src-tauri/target/
+release/
+*.mkv
+*.mp4
+.env
+src-tauri/resources/ffmpeg/
+src-tauri/resources/ffmpeg-LICENSE.txt
