@@ -31,9 +31,9 @@ fn recording_status(state: tauri::State<'_, Mutex<Recorder>>) -> Result<Recorder
     Ok(recorder.status())
 }
 fn resolve_ffmpeg(app: &AppHandle) -> PathBuf {
-    let bundled = app.path().resolve("resources/ffmpeg.exe", BaseDirectory::Resource).ok();
+    let bundled = app.path().resolve("resources/ffmpeg/ffmpeg.exe", BaseDirectory::Resource).ok();
     if let Some(path) = bundled.filter(|path| path.is_file()) { return path; }
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources").join("ffmpeg.exe")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources").join("ffmpeg").join("ffmpeg.exe")
 }
 
 #[tauri::command]

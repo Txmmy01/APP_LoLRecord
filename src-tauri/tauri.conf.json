@@ -36,7 +36,7 @@
       "icons/icon.ico"
     ],
     "resources": [
-      "resources/ffmpeg.exe",
+      "resources/ffmpeg/*",
       "resources/ffmpeg-LICENSE.txt"
     ]
   }
