@@ -105,7 +105,9 @@ fn unique_output_path(folder: &PathBuf) -> PathBuf {
 
 impl Recorder {
     pub fn with_ffmpeg(ffmpeg_path: PathBuf) -> Self {
-        Self { ffmpeg_path, ..Self::default() }
+        let mut recorder = Self::default();
+        recorder.ffmpeg_path = ffmpeg_path;
+        recorder
     }
 
     pub fn status(&mut self) -> RecorderStatus {

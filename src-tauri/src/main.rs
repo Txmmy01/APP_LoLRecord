@@ -76,7 +76,9 @@ fn main() {
         .setup(|app| {
             let _ = app.global_shortcut().register("Alt+R");
             let _ = app.global_shortcut().register("Alt+P");
-            app.manage(Mutex::new(Recorder::with_ffmpeg(resolve_ffmpeg(app))));
+            let app_handle = app.handle().clone();
+            let ffmpeg_path = resolve_ffmpeg(&app_handle);
+            app.manage(Mutex::new(Recorder::with_ffmpeg(ffmpeg_path)));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![start_recording, pause_recording, resume_recording, set_recording_speed, stop_recording, recording_status, check_ffmpeg, list_video_devices])
