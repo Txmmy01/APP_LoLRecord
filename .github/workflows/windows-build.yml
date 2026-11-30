@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    name: Build EXE, MSI and ZIP
+    name: Build Windows setup
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -30,50 +30,26 @@ jobs:
       - name: Download bundled FFmpeg
         shell: pwsh
         run: ./scripts/fetch-ffmpeg.ps1
-      - name: Build Tauri app
-        run: npx tauri build
-      - name: Collect Windows deliverables
+      - name: Build NSIS setup
+        run: npx tauri build --bundles nsis
+      - name: Prepare setup download
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $target = "src-tauri/target/release"
-          $appExe = Join-Path $target "lolrecord.exe"
-          if (-not (Test-Path $appExe)) {
-            throw "Application executable not found: $appExe"
+          $nsis = Get-ChildItem "src-tauri/target/release/bundle/nsis" -Filter "*.exe" -File -ErrorAction SilentlyContinue
+          if (-not $nsis) {
+            throw "NSIS setup EXE was not produced."
           }
+          New-Item -ItemType Directory -Force -Path "release" | Out-Null
+          $setup = $nsis | Select-Object -First 1
+          Copy-Item $setup.FullName "release/LoLRecord-Setup.exe" -Force
+          Write-Host "Setup ready:"
+          Get-Item "release/LoLRecord-Setup.exe" | Select-Object FullName, Length
 
-          New-Item -ItemType Directory -Force -Path "release/app", "release/installer" | Out-Null
-          Copy-Item $appExe "release/app/LoLRecord.exe"
-          Copy-Item "src-tauri/resources/ffmpeg" "release/app/resources/ffmpeg" -Recurse
-          if (Test-Path "src-tauri/resources/ffmpeg-LICENSE.txt") {
-            New-Item -ItemType Directory -Force -Path "release/app/resources" | Out-Null
-            Copy-Item "src-tauri/resources/ffmpeg-LICENSE.txt" "release/app/resources/ffmpeg-LICENSE.txt"
-          }
-
-          $nsis = Get-ChildItem "$target/bundle/nsis" -Filter "*.exe" -File -ErrorAction SilentlyContinue
-          if (-not $nsis) { throw "NSIS setup EXE was not produced." }
-          foreach ($file in $nsis) {
-            Copy-Item $file.FullName (Join-Path "release/installer" $file.Name)
-          }
-
-          $msi = Get-ChildItem "$target/bundle/msi" -Filter "*.msi" -File -ErrorAction SilentlyContinue
-          if (-not $msi) { throw "MSI installer was not produced." }
-          foreach ($file in $msi) {
-            Copy-Item $file.FullName (Join-Path "release/installer" $file.Name)
-          }
-
-          Compress-Archive -Path "release/app", "release/installer" -DestinationPath "LoLRecord-Windows.zip" -Force
-          Write-Host "Collected application EXE, NSIS setup EXE, MSI and ZIP:"
-          Get-ChildItem release -File -Recurse | Select-Object FullName, Length
-
-      - name: Upload Windows build artifact (EXE + MSI + ZIP)
+      - name: Upload setup executable
         uses: actions/upload-artifact@v4
         with:
-          name: LoLRecord-build-windows-x64
-          path: |
-            release/app/LoLRecord.exe
-            release/installer/*.exe
-            release/installer/*.msi
-            LoLRecord-Windows.zip
+          name: LoLRecord-Setup
+          path: release/LoLRecord-Setup.exe
           if-no-files-found: error
           retention-days: 30
