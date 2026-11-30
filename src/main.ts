@@ -6,23 +6,19 @@ type Status = { state: "idle" | "recording" | "paused" | "finalizing" | "error";
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const app = $("app");
 app.innerHTML = `
-<div class="shell">
-  <aside class="sidebar"><div class="brand"><div class="brand-icon"><img src="/lolrecord.ico" alt=""></div><div><b>LoLRecord</b><small>CAPTURE STUDIO</small></div></div>
-    <div class="nav-label">WORKSPACE</div><button class="nav active"><span>◉</span> Aufnahme</button><button class="nav" id="open-settings"><span>⚙</span> Einstellungen</button>
-    <div class="sidebar-bottom"><div class="privacy"><span class="dot"></span><div><b>100% lokal</b><small>Deine Videos bleiben auf dem PC.</small></div></div><small class="version">VERSION 0.1.0 · WINDOWS</small></div>
-  </aside>
-  <main><header><div><div class="eyebrow">DESKTOP RECORDER</div><h1>Aufnahme</h1></div><div class="status-pill" id="status"><i></i><span>Bereit</span></div></header>
-  <section class="hero"><div class="hero-copy"><div class="eyebrow">DEIN WORKFLOW. DEIN CLIP.</div><h2>Halte fest, was<br><em>wichtig ist.</em></h2><p>Zeichne deinen Bildschirm auf und verwandle lange Sessions mit dynamischer Geschwindigkeit in kompakte Timelapses.</p><div class="hero-meta"><span>● Bildschirmaufnahme</span><span>MP4 · H.264</span><span>Keine Cloud</span></div></div><div class="orb"><div class="orb-ring"></div><div class="screen-glyph"><div class="screen-top"><i></i><i></i><i></i></div><div class="screen-lines"><b></b><b></b><b></b></div><div class="screen-play">▶</div></div><div class="orb-tag">REC <span>●</span></div></div></section>
-  <div class="content-grid"><section class="panel control-panel"><div class="panel-head"><div><div class="eyebrow">CONTROL CENTER</div><h3>Aufnahme steuern</h3></div><span class="live-dot" id="live-dot"></span></div>
-    <div class="timer" id="timer">00:00:00</div><div class="timer-caption">AUFNAHMEZEIT</div>
-    <div class="controls"><button class="record-button" id="start"><span></span> Aufnahme starten</button><button class="secondary" id="pause" disabled>Ⅱ</button><button class="stop-button" id="stop" disabled>■</button></div>
-    <div class="divider"></div><div class="field-row"><label for="fps">Bildrate</label><select id="fps"><option value="30">30 FPS · empfohlen</option><option value="60">60 FPS · flüssig</option><option value="24">24 FPS · cinematic</option><option value="15">15 FPS · kompakt</option></select></div>
-    <div class="field-row"><label for="camera">Webcam · PiP</label><select id="camera"><option value="">Keine Webcam</option></select></div><div class="field-row"><label>Ausgabeordner</label><div class="path-control"><input id="folder" value="" spellcheck="false"><button id="save-folder" title="Übernehmen">✓</button></div></div>
-  </section>
-  <section class="panel speed-panel"><div class="panel-head"><div><div class="eyebrow">DYNAMIC TIMELAPSE</div><h3>Wiedergabetempo</h3></div><span class="speed-current" id="speed-current">1×</span></div><p class="muted">Wechsle das Tempo jederzeit. Jede Änderung wird präzise in der finalen MP4 umgesetzt.</p><div class="speed-grid" id="speeds"><button class="speed active" data-speed="1"><b>1×</b><small>Normal</small></button><button class="speed" data-speed="2"><b>2×</b><small>Fast</small></button><button class="speed" data-speed="4"><b>4×</b><small>Timelapse</small></button><button class="speed" data-speed="8"><b>8×</b><small>Rapid</small></button><button class="speed" data-speed="16"><b>16×</b><small>Hyper</small></button></div><div class="speed-note"><span>↗</span> Jeder Tempowechsel wird als eigener Zeitabschnitt in die finale MP4 übernommen.</div><div class="divider"></div><div class="tip"><span class="tip-icon">⌘</span><div><b>Shortcut-Ready</b><small>Alt+R startet oder beendet die Aufnahme. Alt+P pausiert oder setzt fort.</small></div></div></section></div>
-  <footer><span>LO L RECORD <b>·</b> BUILT FOR CREATORS</span><span id="ffmpeg-state">Prüfe FFmpeg …</span></footer>
-  </main>
-  <div class="toast" id="toast"></div>
+<div class="app">
+  <header class="topbar"><div class="brand"><span class="brand-mark">●</span><strong>LoLRecord</strong></div><div class="status" id="status"><i></i><span>Bereit</span></div></header>
+  <main>
+    <section class="record-card"><h1>Bildschirmaufnahme</h1><div class="timer" id="timer">00:00:00</div><div class="controls"><button class="primary" id="start">Aufnahme starten</button><button id="pause" disabled>Pause</button><button class="stop" id="stop" disabled>Stop</button></div></section>
+    <section class="settings"><h2>Einstellungen</h2>
+      <div class="field-row"><label for="fps">Bildrate</label><select id="fps"><option value="30">30 FPS</option><option value="60">60 FPS</option><option value="24">24 FPS</option><option value="15">15 FPS</option></select></div>
+      <div class="field-row"><label for="camera">Webcam</label><select id="camera"><option value="">Keine Webcam</option></select></div>
+      <div class="field-row"><label for="folder">Speicherort</label><div class="path-control"><input id="folder" value="" spellcheck="false"><button id="save-folder">Speichern</button></div></div>
+      <div class="field-row"><label>Geschwindigkeit</label><div class="speed-grid" id="speeds"><button class="speed active" data-speed="1">1×</button><button class="speed" data-speed="2">2×</button><button class="speed" data-speed="4">4×</button><button class="speed" data-speed="8">8×</button><button class="speed" data-speed="16">16×</button></div></div>
+      <p class="hint">Lokal als MP4 speichern · Alt+R: Start/Stop · Alt+P: Pause</p>
+    </section>
+    <div class="footer" id="ffmpeg-state">Prüfe Aufnahme-Komponente …</div>
+  </main><div class="toast" id="toast"></div>
 </div>`;
 const statusEl = $("status"), timer = $("timer"), startBtn = $("start") as HTMLButtonElement, pauseBtn = $("pause") as HTMLButtonElement, stopBtn = $("stop") as HTMLButtonElement;
 let state: Status = { state: "idle", speed: 1, output: null }, startedAt = 0, elapsed = 0, ticker: number | undefined, commandPending = false, statusPending = false, lastStatusPoll = 0;
@@ -177,7 +173,6 @@ $("save-folder").onclick = () => {
   localStorage.setItem("lolrecord.folder", folderInput.value.trim() || defaultFolder);
   toast("Ausgabeordner gespeichert.");
 };
-$("open-settings").onclick = () => document.querySelector(".control-panel")?.scrollIntoView({ behavior: "smooth", block: "center" });
 
 invoke<string>("check_ffmpeg").then(value => $("ffmpeg-state").textContent = value).catch(error => $("ffmpeg-state").textContent = String(error));
 invoke<string[]>("list_video_devices").then(devices => {

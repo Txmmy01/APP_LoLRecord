@@ -33,6 +33,7 @@ pub struct Recorder {
     output: Option<PathBuf>,
     segments: Vec<Segment>,
     active: Option<Active>,
+    ffmpeg_path: PathBuf,
 }
 
 impl Default for Recorder {
@@ -45,6 +46,7 @@ impl Default for Recorder {
             output: None,
             segments: vec![],
             active: None,
+            ffmpeg_path: PathBuf::from("ffmpeg.exe"),
         }
     }
 }
@@ -69,8 +71,8 @@ fn wait_for_child(child: &mut Child, timeout: Duration) -> Result<ExitStatus, St
     }
 }
 
-fn validate_media(path: &PathBuf) -> Result<(), String> {
-    let mut validator = Command::new("ffmpeg")
+fn validate_media(path: &PathBuf, ffmpeg_path: &PathBuf) -> Result<(), String> {
+    let mut validator = Command::new(ffmpeg_path)
         .args(["-hide_banner", "-loglevel", "error", "-xerror", "-i"])
         .arg(path)
         .args(["-f", "null", "-"])
@@ -102,6 +104,10 @@ fn unique_output_path(folder: &PathBuf) -> PathBuf {
 }
 
 impl Recorder {
+    pub fn with_ffmpeg(ffmpeg_path: PathBuf) -> Self {
+        Self { ffmpeg_path, ..Self::default() }
+    }
+
     pub fn status(&mut self) -> RecorderStatus {
         if self.phase == Phase::Recording {
             let process_failed = match self.active.as_mut() {
@@ -165,7 +171,7 @@ impl Recorder {
         }
 
         let fps = self.fps.to_string();
-        let mut command = Command::new("ffmpeg");
+        let mut command = Command::new(&self.ffmpeg_path);
         command.args(["-hide_banner", "-loglevel", "error", "-n", "-f", "gdigrab", "-framerate", &fps, "-draw_mouse", "1", "-i", "desktop"]);
         if let Some(camera) = &self.camera_device {
             command.args(["-f", "dshow", "-framerate", &fps, "-i"]).arg(format!("video={camera}"));
@@ -179,7 +185,7 @@ impl Recorder {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
-            .map_err(|e| format!("FFmpeg konnte nicht gestartet werden: {e}. Ist FFmpeg installiert?"))?;
+            .map_err(|e| format!("Mitgelieferte ffmpeg.exe konnte nicht gestartet werden: {e}. Pfad: {}", self.ffmpeg_path.display()))?;
 
         let input = match child.stdin.take() {
             Some(input) => input,
@@ -248,7 +254,7 @@ impl Recorder {
             self.phase = Phase::Error;
             return Err(format!("FFmpeg hat keine ausreichend große Videosequenz erzeugt. Die temporäre Datei bleibt erhalten: {}", active.path.display()));
         }
-        if let Err(error) = validate_media(&active.path) {
+        if let Err(error) = validate_media(&active.path, &self.ffmpeg_path) {
             self.phase = Phase::Error;
             return Err(format!("Aufnahmesegment ist nicht vollständig decodierbar ({status:?}): {error}. Datei bleibt erhalten: {}", active.path.display()));
         }
@@ -351,7 +357,7 @@ impl Recorder {
             return Err("Die Aufnahme enthält keine abgeschlossenen Videosegmente. Temporäre Dateien wurden nicht gelöscht.".into());
         }
 
-        let mut command = Command::new("ffmpeg");
+        let mut command = Command::new(&self.ffmpeg_path);
         command.args(["-hide_banner", "-loglevel", "error", "-n"]);
         for segment in &self.segments {
             command.arg("-i").arg(&segment.path);
@@ -393,7 +399,7 @@ impl Recorder {
         }
 
         // Decode the completed file before discarding the source segments.
-        let mut validator = Command::new("ffmpeg")
+        let mut validator = Command::new(&self.ffmpeg_path)
             .args(["-hide_banner", "-loglevel", "error", "-xerror", "-i"])
             .arg(&output)
             .args(["-f", "null", "-"])

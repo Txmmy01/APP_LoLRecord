@@ -13,10 +13,10 @@
     "windows": [
       {
         "title": "LoLRecord",
-        "width": 1120,
-        "height": 760,
-        "minWidth": 900,
-        "minHeight": 650,
+        "width": 780,
+        "height": 700,
+        "minWidth": 560,
+        "minHeight": 560,
         "resizable": true
       }
     ],
@@ -34,6 +34,10 @@
     "category": "Utility",
     "icon": [
       "icons/icon.ico"
+    ],
+    "resources": [
+      "resources/ffmpeg.exe",
+      "resources/ffmpeg-LICENSE.txt"
     ]
   }
 }

@@ -1,8 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod recorder;
 use recorder::{Recorder, RecorderStatus};
-use std::sync::Mutex;
-use tauri::Emitter;
+use std::{path::PathBuf, sync::Mutex};
+use tauri::{AppHandle, Emitter, Manager, path::BaseDirectory};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, ShortcutState};
 
 #[tauri::command]
@@ -30,9 +30,16 @@ fn recording_status(state: tauri::State<'_, Mutex<Recorder>>) -> Result<Recorder
     let mut recorder = state.lock().map_err(|e| e.to_string())?;
     Ok(recorder.status())
 }
+fn resolve_ffmpeg(app: &AppHandle) -> PathBuf {
+    let bundled = app.path().resolve("resources/ffmpeg.exe", BaseDirectory::Resource).ok();
+    if let Some(path) = bundled.filter(|path| path.is_file()) { return path; }
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources").join("ffmpeg.exe")
+}
+
 #[tauri::command]
-fn list_video_devices() -> Result<Vec<String>, String> {
-    let output = std::process::Command::new("ffmpeg")
+fn list_video_devices(app: AppHandle) -> Result<Vec<String>, String> {
+    let ffmpeg = resolve_ffmpeg(&app);
+    let output = std::process::Command::new(&ffmpeg)
         .args(["-list_devices", "true", "-f", "dshow", "-i", "dummy"])
         .output()
         .map_err(|e| format!("FFmpeg konnte nicht gestartet werden: {e}"))?;
@@ -52,8 +59,9 @@ fn list_video_devices() -> Result<Vec<String>, String> {
     Ok(devices)
 }
 #[tauri::command]
-fn check_ffmpeg() -> Result<String, String> {
-    let output = std::process::Command::new("ffmpeg").arg("-version").output().map_err(|_| "FFmpeg wurde nicht gefunden. Bitte build.bat ausführen oder FFmpeg installieren.".to_string())?;
+fn check_ffmpeg(app: AppHandle) -> Result<String, String> {
+    let ffmpeg = resolve_ffmpeg(&app);
+    let output = std::process::Command::new(&ffmpeg).arg("-version").output().map_err(|error| format!("Die mitgelieferte ffmpeg.exe fehlt: {} ({error})", ffmpeg.display()))?;
     if !output.status.success() { return Err("FFmpeg konnte nicht gestartet werden.".into()); }
     Ok(String::from_utf8_lossy(&output.stdout).lines().next().unwrap_or("FFmpeg verfügbar").to_string())
 }
@@ -68,9 +76,9 @@ fn main() {
         .setup(|app| {
             let _ = app.global_shortcut().register("Alt+R");
             let _ = app.global_shortcut().register("Alt+P");
+            app.manage(Mutex::new(Recorder::with_ffmpeg(resolve_ffmpeg(app))));
             Ok(())
         })
-        .manage(Mutex::new(Recorder::default()))
         .invoke_handler(tauri::generate_handler![start_recording, pause_recording, resume_recording, set_recording_speed, stop_recording, recording_status, check_ffmpeg, list_video_devices])
         .run(tauri::generate_context!())
         .expect("Fehler beim Starten von LoLRecord");
