@@ -28,6 +28,8 @@ mkdir release
 if exist "src-tauri\target\release\bundle\nsis" copy /Y "src-tauri\target\release\bundle\nsis\*.exe" release\ >nul
 if exist "src-tauri\target\release\bundle\msi" copy /Y "src-tauri\target\release\bundle\msi\*.msi" release\ >nul
 if exist "src-tauri\target\release\lolrecord.exe" copy /Y "src-tauri\target\release\lolrecord.exe" release\ >nul
+if exist "src-tauri\resources\ffmpeg" xcopy /E /I /Y "src-tauri\resources\ffmpeg" "release\resources\ffmpeg" >nul
+if exist "src-tauri\resources\ffmpeg-LICENSE.txt" copy /Y "src-tauri\resources\ffmpeg-LICENSE.txt" release\resources\ >nul
 
 dir /b release\*.exe >nul 2>nul
 if errorlevel 1 (
